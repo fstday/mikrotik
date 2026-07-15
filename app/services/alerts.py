@@ -34,8 +34,8 @@ def make_telegram_notifier(token: str, chat_id: str):
 
 def _format_message(s: StoreStatus) -> str:
     label = {"zero": "НУЛЕВОЙ", "low": "низкий"}.get(s.status, s.status)
-    bal = "нет данных" if s.balance is None else f"{s.balance}"
-    return f"⚠️ Магазин «{s.name}» ({s.mikrotik_id}): {label} баланс SIM (остаток: {bal})"
+    bal = "нет данных" if s.balance is None else f"{s.balance} {s.unit or ''}".strip()
+    return f"⚠️ Магазин «{s.name}» ({s.code}): {label} остаток интернета ({bal})"
 
 
 @dataclass

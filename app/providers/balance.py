@@ -1,50 +1,36 @@
-"""Провайдер баланса SIM — точка интеграции с внешним сервисом оператора.
+"""Базовый интерфейс провайдера баланса (остатка интернета на SIM).
 
-Реальный API оператора пока недоступен, поэтому активен `PendingBalanceProvider`
-(возвращает «нет данных»). Когда появятся доки — добавить
-`OperatorApiBalanceProvider(BalanceProvider)` и переключить в конфиге; остальной код
-не меняется.
+Конкретные реализации — в app/providers/uztelecom.py; выбор провайдера под оператора
+конкретной симки — в app/providers/registry.py.
 """
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from app.schemas import BalanceResult, StoreInfo
-
-# Store из models тоже подходит по «утиной типизации» (нужны атрибуты mikrotik_id и т.п.)
-StoreLike = StoreInfo
+from app.schemas import BalanceResult
 
 
 class BalanceProvider(ABC):
     @abstractmethod
     async def get_balance(self, store) -> BalanceResult:
-        """Вернуть текущий баланс SIM магазина."""
+        """Вернуть текущий остаток интернета на SIM магазина."""
         raise NotImplementedError
 
 
-class PendingBalanceProvider(BalanceProvider):
-    """Заглушка до подключения реального источника баланса: данных нет."""
+class NullBalanceProvider(BalanceProvider):
+    """Оператор симки нам неизвестен или его USSD-код ещё не реализован.
 
-    async def get_balance(self, store) -> BalanceResult:
-        return BalanceResult(balance=None, unit=None, raw={"provider": "pending"})
-
-
-class MikrotikBalanceProvider(BalanceProvider):
-    """Баланс (остаток интернета) с роутера магазина.
-
-    Конкретный способ получения (USSD `AT+CUSD` или счётчики трафика LTE) ещё не
-    определён — задаётся функцией `fetch`, принимающей адрес роутера магазина и
-    возвращающей BalanceResult. Пока fetch не задан, возвращаем «нет данных»,
-    но за балансом уже ходим по per-store `mikrotik_host`.
+    Возвращает unsupported — это честное «не поддерживается», а не «нет данных»:
+    такой магазин не алертит и отдельно помечен в интерфейсе.
     """
 
-    def __init__(self, fetch=None) -> None:
-        self._fetch = fetch
+    def __init__(self, reason: str = "оператор не поддерживается") -> None:
+        self._reason = reason
 
     async def get_balance(self, store) -> BalanceResult:
-        host = getattr(store, "mikrotik_host", None)
-        if self._fetch is None or not host:
-            return BalanceResult(
-                balance=None, unit=None, raw={"provider": "mikrotik-pending", "host": host}
-            )
-        return await self._fetch(host)
+        return BalanceResult(
+            balance=None,
+            unit=None,
+            unsupported=True,
+            raw={"provider": "null", "reason": self._reason},
+        )

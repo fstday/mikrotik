@@ -1,47 +1,42 @@
-"""Сборка зависимостей пайплайна из конфига и его запуск (API + планировщик).
+"""Сборка зависимостей проверки баланса из конфига и её запуск.
 
-Архитектура v2: список магазинов — из сервиса OD; баланс интернета — с Mikrotik
-магазина (по адресу mikrotik_host). Обе реализации пока заглушки (см. clients/od.py,
-providers/balance.py) и подключаются реально без изменения этого кода.
+Магазины — из нашей БД. Баланс — с роутера магазина по его gateway_ip, всегда под
+ОДНИМ общим сервисным кредом (settings.mikrotik_svc_user/password); пароль самого
+магазина для этого не используется никогда — он хранится для людей.
 """
 from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.od import ODClient, StubODClient
 from app.config import Settings, get_settings
-from app.providers.balance import BalanceProvider, MikrotikBalanceProvider
+from app.providers.balance import BalanceProvider
+from app.providers.registry import build_provider_registry
 from app.services.alerts import dispatch_alerts, make_telegram_notifier
-from app.services.monitor import PipelineResult, run_pipeline
-
-
-def build_store_source(settings: Settings) -> ODClient:
-    # Реальный API OD пока недоступен → заглушка. См. clients/od.py.
-    return StubODClient()
+from app.services.monitor import PipelineResult, check_stores, load_active_stores
 
 
 def build_balance_provider(settings: Settings) -> BalanceProvider:
-    # Способ получения баланса с Mikrotik ещё не определён → fetch=None (нет данных).
-    return MikrotikBalanceProvider(fetch=None)
+    return build_provider_registry(settings)
 
 
-async def run_refresh(
+async def run_check(
     session: AsyncSession,
     *,
+    store_ids: list[int] | None = None,
     settings: Settings | None = None,
-    store_source: ODClient | None = None,
     provider: BalanceProvider | None = None,
     notifier=None,
 ) -> PipelineResult:
+    """Проверить баланс выбранных магазинов (или всех активных)."""
     settings = settings or get_settings()
-    store_source = store_source or build_store_source(settings)
     provider = provider or build_balance_provider(settings)
     notifier = notifier or make_telegram_notifier(
         settings.telegram_bot_token, settings.telegram_chat_id
     )
-    result = await run_pipeline(
+    stores = await load_active_stores(session, store_ids)
+    result = await check_stores(
         session,
-        store_source,
+        stores,
         provider,
         low_threshold=settings.balance_low_threshold,
         unit=settings.balance_unit,

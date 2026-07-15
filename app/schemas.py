@@ -4,21 +4,14 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 
-class StoreInfo(BaseModel):
-    """Магазин, полученный из Mikrotik (до сохранения в БД)."""
-
-    mikrotik_id: str
-    name: str
-    subnet: str | None = None
-    sim_number: str | None = None
-    lte_interface: str | None = None
-    mikrotik_host: str | None = None  # адрес роутера магазина (из OD)
-    is_active: bool = True
-
-
 class BalanceResult(BaseModel):
     """Ответ провайдера баланса (до классификации статуса монитором)."""
 
     balance: float | None = None
-    unit: str | None = None  # MB/GB/UZS
+    unit: str | None = None  # MB/GB
     raw: dict | None = None
+    # Оператор симки, как его назвал сам роутер (/interface lte monitor).
+    sim_operator: str | None = None
+    sim_imsi: str | None = None
+    # Провайдер не умеет этого оператора — это не «нет данных», алертить не надо.
+    unsupported: bool = False

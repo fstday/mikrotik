@@ -96,6 +96,62 @@ async def consumption_series(
     return points
 
 
+async def fleet_analytics(session: AsyncSession) -> dict:
+    """Сводка по всему флоту: статусы, разрезы по регионам/операторам, топ расхода."""
+    rows = await dashboard_rows(session)
+
+    by_status: dict[str, int] = {}
+    by_region: dict[str, dict[str, int]] = {}
+    by_operator: dict[str, int] = {}
+    for row in rows:
+        by_status[row.status] = by_status.get(row.status, 0) + 1
+        region = row.store.region or "—"
+        by_region.setdefault(region, {})
+        by_region[region][row.status] = by_region[region].get(row.status, 0) + 1
+        operator = row.store.sim_operator or "не определён"
+        by_operator[operator] = by_operator.get(operator, 0) + 1
+
+    # Топ-10 потребителей: суммарный расход по истории замеров.
+    top: list[dict] = []
+    for row in rows:
+        points = await consumption_series(session, row.store.id)
+        if not points:
+            continue
+        top.append(
+            {
+                "store_id": row.store.id,
+                "code": row.store.code,
+                "name": row.store.name,
+                "used": round(sum(p.used for p in points), 2),
+                "unit": row.unit,
+            }
+        )
+    top.sort(key=lambda item: item["used"], reverse=True)
+
+    lowest = [
+        {
+            "store_id": r.store.id,
+            "code": r.store.code,
+            "name": r.store.name,
+            "balance": r.balance,
+            "unit": r.unit,
+            "status": r.status,
+        }
+        for r in sorted(
+            (r for r in rows if r.balance is not None), key=lambda r: r.balance
+        )[:10]
+    ]
+
+    return {
+        "stores_total": len(rows),
+        "by_status": by_status,
+        "by_region": by_region,
+        "by_operator": by_operator,
+        "top_consumers": top[:10],
+        "lowest_balance": lowest,
+    }
+
+
 async def active_alerts(session: AsyncSession) -> list[Alert]:
     return list(
         (

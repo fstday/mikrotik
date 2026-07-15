@@ -21,8 +21,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Порт наружу можно переопределить: APP_PORT=8080 docker compose up
     ports:
-      - "8000:8000"
+      - "${APP_PORT:-8000}:8000"
+    # Ping-мониторинг касс шлёт ICMP. Без этого ядро не даст открыть ICMP-сокет
+    # непривилегированному процессу, и весь флот будет выглядеть офлайном.
+    # (Альтернатива: cap_add: [NET_RAW].)
+    sysctls:
+      - net.ipv4.ping_group_range=0 2147483647
     command: >
       sh -c "alembic upgrade head &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000"

@@ -15,7 +15,13 @@ dependencies = [
     "python-multipart>=0.0.9",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
-    "passlib[bcrypt]>=1.7.4",
+    # passlib убран: он несовместим с bcrypt 5.0 — хешируем bcrypt'ом напрямую,
+    # а legacy-хэши Werkzeug scrypt проверяем через stdlib hashlib.
+    "bcrypt>=4.1",
+    "cryptography>=42.0",
+    # Только для разового импорта legacy-инвентаря (лист «кассы»). Не pandas:
+    # именно pandas при старом импорте наплодил строк 'nan' вместо NULL.
+    "openpyxl>=3.1",
     "itsdangerous>=2.2",
 ]
 

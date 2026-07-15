@@ -7,3 +7,12 @@ __pycache__/
 htmlcov/
 *.egg-info/
 .mypy_cache/
+
+# Данные legacy-сайта network_inventory живут вне репозитория (~/legacy/).
+# Здесь — страховка на случай, если их снова принесут в рабочее дерево:
+# inventory.db содержит 405 шифрованных паролей роутеров.
+network_inventory/
+*.db
+*.sqlite3
+secrets/
+*:Zone.Identifier

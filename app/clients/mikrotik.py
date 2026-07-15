@@ -1,88 +1,60 @@
-"""Клиент Mikrotik REST API: получение списка активных магазинов."""
+"""REST-клиент RouterOS: общая транспортная часть.
+
+RouterOS 7.9+ отдаёт REST через сервис `www` (`http://<роутер>/rest/...`), basic-auth.
+Ходим ВСЕГДА под одним общим сервисным кредом; пароль конкретного магазина хранится
+в БД для людей и в интеграции не используется.
+"""
 from __future__ import annotations
 
 import httpx
-
-from app.schemas import StoreInfo
 
 
 class MikrotikError(RuntimeError):
     """Ошибка обращения к Mikrotik REST API."""
 
 
-def parse_comment(comment: str | None) -> dict[str, str]:
-    """Разобрать поле comment вида `id=OLMA-001;name=...;sim=...;lte=lte1`."""
-    result: dict[str, str] = {}
-    if not comment:
-        return result
-    for pair in comment.split(";"):
-        if "=" not in pair:
-            continue
-        key, value = pair.split("=", 1)
-        key, value = key.strip(), value.strip()
-        if key:
-            result[key] = value
-    return result
-
-
-def _is_disabled(entry: dict) -> bool:
-    return str(entry.get("disabled", "false")).lower() == "true"
-
-
-class MikrotikClient:
+class MikrotikRestClient:
     def __init__(
         self,
-        base_url: str,
+        host: str,
         user: str,
         password: str,
         *,
+        scheme: str = "http",
         verify_ssl: bool = False,
-        address_list: str = "olma-stores",
-        timeout: float = 10.0,
+        timeout: float = 15.0,
     ) -> None:
-        self._base_url = base_url.rstrip("/")
+        self._base_url = f"{scheme}://{host.rstrip('/')}"
         self._auth = (user, password)
         self._verify_ssl = verify_ssl
-        self._address_list = address_list
         self._timeout = timeout
 
-    async def _get(self, path: str, params: dict | None = None) -> list | dict:
-        url = f"{self._base_url}/rest/{path.lstrip('/')}"
+    def _url(self, path: str) -> str:
+        return f"{self._base_url}/rest/{path.lstrip('/')}"
+
+    async def _request(self, method: str, path: str, **kwargs) -> list | dict | None:
+        url = self._url(path)
         try:
             async with httpx.AsyncClient(
                 auth=self._auth, verify=self._verify_ssl, timeout=self._timeout
             ) as client:
-                resp = await client.get(url, params=params)
+                resp = await client.request(method, url, **kwargs)
                 resp.raise_for_status()
+                if resp.status_code == 204 or not resp.content:
+                    return None
                 return resp.json()
         except httpx.HTTPStatusError as exc:
             raise MikrotikError(
                 f"Mikrotik вернул {exc.response.status_code} на {url}"
             ) from exc
         except httpx.HTTPError as exc:
-            raise MikrotikError(f"Сбой связи с Mikrotik: {exc}") from exc
+            raise MikrotikError(f"Сбой связи с Mikrotik {self._base_url}: {exc}") from exc
 
-    async def get_active_stores(self) -> list[StoreInfo]:
-        """Список активных магазинов из address-list (disabled отфильтрованы)."""
-        entries = await self._get(
-            "ip/firewall/address-list", params={"list": self._address_list}
-        )
-        stores: list[StoreInfo] = []
-        for entry in entries:
-            if _is_disabled(entry):
-                continue
-            meta = parse_comment(entry.get("comment"))
-            mikrotik_id = meta.get("id")
-            if not mikrotik_id:
-                continue  # запись без идентификатора магазина пропускаем
-            stores.append(
-                StoreInfo(
-                    mikrotik_id=mikrotik_id,
-                    name=meta.get("name", mikrotik_id),
-                    subnet=entry.get("address"),
-                    sim_number=meta.get("sim"),
-                    lte_interface=meta.get("lte"),
-                    is_active=True,
-                )
-            )
-        return stores
+    async def get(self, path: str, params: dict | None = None) -> list | dict | None:
+        return await self._request("GET", path, params=params)
+
+    async def post(self, path: str, payload: dict | None = None) -> list | dict | None:
+        return await self._request("POST", path, json=payload or {})
+
+    async def delete(self, path: str) -> None:
+        await self._request("DELETE", path)
