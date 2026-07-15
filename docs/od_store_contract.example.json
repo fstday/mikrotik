@@ -1,0 +1,24 @@
+{
+  "generated_at": "2026-07-14T09:30:00Z",
+  "count": 2,
+  "stores": [
+    {
+      "store_id": "OLMA-001",
+      "name": "Olma Chilonzor",
+      "is_active": true,
+      "mikrotik_host": "10.1.0.1",
+      "lte_interface": "lte1",
+      "sim_number": "+998901112233",
+      "subnet": "10.1.0.0/24"
+    },
+    {
+      "store_id": "OLMA-002",
+      "name": "Olma Yunusabad",
+      "is_active": true,
+      "mikrotik_host": "10.1.0.2",
+      "lte_interface": "lte1",
+      "sim_number": "+998901112244",
+      "subnet": "10.1.1.0/24"
+    }
+  ]
+}
